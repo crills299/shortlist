@@ -22,6 +22,7 @@
   const first = n => String(n || "").trim().split(/\s+/)[0] || "";
   const fmtDay = t => t ? new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "";
   const WORD = { yes: "Yes, meet", maybe: "Maybe", no: "No" };
+  const DOC = '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M4 1.8h5.2L12.5 5v9.2H4z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M9 1.8V5.2h3.4M6 8.2h4.4M6 10.6h3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
   const NAME_KEY = "presentReviewer";
 
   async function rpc(fn, args) {
@@ -68,19 +69,54 @@
   }
   const pill = d => d ? `<span class="st ${d === "yes" ? "y" : d === "maybe" ? "m" : "n"}">${d === "yes" ? "Yes" : d === "maybe" ? "Maybe" : "No"}</span>` : `<span class="st o">Open</span>`;
 
+  // v6.3.2 (Chris: a CV from their LinkedIn, "Groq tidies it", layout "B, tabs"): Overview (what the recruiter wrote) and CV.
+  let tab = "overview";
+  const yrs = j => [j.from, j.to].filter(Boolean).join(" – ");
+  function cvHtml(it) {
+    const cv = it.cv || {}, jobs = cv.experience || [], edu = cv.education || [], skills = cv.skills || [], langs = cv.languages || [];
+    return `<div class="cv">
+      ${cv.summary ? `<p class="sum">${esc(cv.summary)}</p>` : ""}
+      ${jobs.length ? `<h3 class="tag">Experience</h3><ol class="jobs">${jobs.map(j => `<li><div class="jh"><b>${esc(j.title)}</b><span>${esc(j.company)}</span></div>
+        <div class="jd">${esc([yrs(j), j.location].filter(Boolean).join(" · "))}</div>${(j.points || []).length ? `<ul>${j.points.map(p => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}</li>`).join("")}</ol>` : ""}
+      ${edu.length || langs.length || skills.length ? `<div class="cv2"><div>
+        ${edu.length ? `<h3 class="tag">Education</h3>${edu.map(e => `<div class="ed"><b>${esc(e.degree || e.school)}</b><span>${esc([e.degree ? e.school : "", yrs(e)].filter(Boolean).join(" · "))}</span></div>`).join("")}` : ""}
+        ${langs.length ? `<h3 class="tag">Languages</h3>${langs.map(l => `<div class="ed"><b>${esc(l.name)}</b><span>${esc(l.level || "")}</span></div>`).join("")}` : ""}</div>
+        <div>${skills.length ? `<h3 class="tag">Skills</h3><div class="sk">${skills.map(x => `<span>${esc(x)}</span>`).join("")}</div>` : ""}</div></div>` : ""}
+      <div class="cvf">From their LinkedIn profile, tidied by The Ripple Effect · <button type="button" class="link" data-pdf>Download as PDF</button></div>
+    </div>`;
+  }
+  // CV as PDF: the browser's print, with only this person's CV on the page (Save as PDF in the print window).
+  function printCv() {
+    const it = deck.items[at];
+    if (!it || !it.cv) return;
+    let box = document.getElementById("print-cv");
+    if (!box) { box = document.createElement("div"); box.id = "print-cv"; document.body.appendChild(box); }
+    box.innerHTML = `<div class="pc-h"><h1>${esc(it.name)}</h1><div>${esc([it.headline, it.employer].filter(Boolean).join(" at "))}${it.town ? ` · ${esc(it.town)}` : ""}</div>
+      <div class="pc-by">Presented by The Ripple Effect${deck.client ? ` to ${esc(deck.client)}` : ""}${deck.role ? ` for ${esc(deck.role)}` : ""}</div></div>${cvHtml(it).replace(/<div class="cvf">[\s\S]*?<\/div>\s*<\/div>$/, "</div>")}`;
+    const was = document.title;
+    document.title = `${it.name} – CV`;
+    document.body.classList.add("printing-cv");
+    const done = () => { document.body.classList.remove("printing-cv"); document.title = was; window.removeEventListener("afterprint", done); };
+    window.addEventListener("afterprint", done);
+    window.print();
+    setTimeout(done, 1500);
+  }
+
   function candidateHtml(it, k) {
     const a = mine(it), facts = [["Lives in", it.town], ["Works", it.work_mode], ["Salary", it.salary], ["Notice", it.notice]].filter(([, v]) => v);
     const strengths = String(it.strengths || "").split("\n").map(s => s.replace(/^[-•*]\s*/, "").trim()).filter(Boolean);
     const sub = [it.headline && it.employer ? `${it.headline} at ${it.employer}` : it.headline || it.employer, it.seniority, it.years ? `${it.years} years` : ""].filter(Boolean).join(" · ");
     return `<div class="cand" data-k="${k}">
       <div class="hd"><span class="av" style="background:${colorOf(it.name)}">${esc(initials(it.name))}</span>
-        <div class="hd-t"><h2>${esc(it.name)}</h2><div class="t">${esc(sub)}</div></div>
+        <div class="hd-t"><h2>${esc(it.name)}</h2><div class="t">${esc(sub)}</div>
+          ${it.linkedin || it.cv ? `<div class="links">${it.linkedin ? `<a class="lnk" href="${esc(it.linkedin)}" target="_blank" rel="noopener noreferrer"><i class="in">in</i>LinkedIn</a>` : ""}${it.cv ? `<button type="button" class="lnk" data-pdf>${DOC}CV as PDF</button>` : ""}</div>` : ""}</div>
         <div class="nav"><button type="button" class="arw" data-go="-1" aria-label="Previous candidate"${k === 0 ? " disabled" : ""}>‹</button><span>${k + 1} of ${deck.items.length}</span><button type="button" class="arw" data-go="1" aria-label="Next candidate"${k === deck.items.length - 1 ? " disabled" : ""}>›</button></div></div>
-      <div class="cols">
+      ${it.cv ? `<div class="tabs" role="tablist"><button type="button" role="tab" data-tab="overview" aria-selected="${tab !== "cv"}" class="${tab !== "cv" ? "on" : ""}">Overview</button><button type="button" role="tab" data-tab="cv" aria-selected="${tab === "cv"}" class="${tab === "cv" ? "on" : ""}">CV</button></div>` : ""}
+      ${it.cv && tab === "cv" ? cvHtml(it) : `<div class="cols">
         ${strengths.length ? `<div><h3 class="tag">Why we picked ${esc(first(it.name) || "them")}</h3><ul>${strengths.map(s => `<li>${esc(s)}</li>`).join("")}</ul></div>` : "<div></div>"}
         ${facts.length ? `<div><h3 class="tag">The practical</h3><dl class="kv">${facts.map(([k2, v]) => `<dt>${esc(k2)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></div>` : ""}
       </div>
-      ${it.personal_line ? `<blockquote class="quote">“${esc(it.personal_line)}”<span> · ${esc(first(deck.recruiter) || "The recruiter")}</span></blockquote>` : ""}
+      ${it.personal_line ? `<blockquote class="quote">“${esc(it.personal_line)}”<span> · ${esc(first(deck.recruiter) || "The recruiter")}</span></blockquote>` : ""}`}
       <div class="act">
         <div class="dec" role="group" aria-label="Your answer about ${esc(it.name)}">${["yes", "maybe", "no"].map(d => `<button type="button" class="${d[0]}${a && a.decision === d ? " on" : ""}" data-dec="${d}" aria-pressed="${!!(a && a.decision === d)}">${WORD[d]}</button>`).join("")}</div>
         <div class="line"><textarea rows="2" data-line placeholder="Why? A line for ${esc(first(deck.recruiter) || "the recruiter")} (optional)">${esc(a ? a.comment : "")}</textarea><small class="saved" aria-live="polite"></small></div>
@@ -114,6 +150,8 @@
     app.querySelectorAll("[data-go]").forEach(b => b.addEventListener("click", () => go(at + Number(b.dataset.go))));
     app.querySelectorAll('[data-x="name"]').forEach(b => b.addEventListener("click", () => askName(true)));
     app.querySelectorAll("[data-dec]").forEach(b => b.addEventListener("click", () => decide(b.dataset.dec)));
+    app.querySelectorAll("[data-tab]").forEach(b => b.addEventListener("click", () => { tab = b.dataset.tab; draw(); }));
+    app.querySelectorAll("[data-pdf]").forEach(b => b.addEventListener("click", printCv));
     const ta = app.querySelector("[data-line]");
     if (ta) {
       ta.addEventListener("input", () => { clearTimeout(lineTimer); lineTimer = setTimeout(() => saveLine(ta.value), 900); });

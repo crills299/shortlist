@@ -75,6 +75,16 @@ textarea:focus, input:focus { outline: none; border-color: var(--acc); box-shado
 .others { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--mut); border-top: 1px dashed var(--line); padding-top: 12px; }
 .others b { color: var(--ink); }
 .me-ph { display: none; }
+/* v6.3.2: LinkedIn and Open CV under the name */
+.links { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.lnk { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 13px;
+  border: 1px solid var(--line); border-radius: 10px; background: #fff; font-size: 13px; font-weight: 700; color: var(--ink); text-decoration: none; }
+.lnk:hover { border-color: #cfcac1; }
+.lnk:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.lnk:disabled { opacity: .6; cursor: default; }
+.lnk .in { display: inline-grid; place-items: center; width: 17px; height: 17px; border-radius: 4px; background: #0a66c2; color: #fff; font: 800 10.5px/1 Manrope, system-ui, sans-serif; font-style: normal; }
+.cv-msg { display: block; min-height: 0; margin-top: 6px; font-size: 12px; color: var(--mut); }
+.cv-msg:empty { display: none; }
 .foot { color: var(--mut); font-size: 12px; text-align: center; padding: 8px 20px 26px; line-height: 1.7; }
 
 .gone { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
@@ -117,4 +127,39 @@ textarea:focus, input:focus { outline: none; border-color: var(--acc); box-shado
   .dec button { height: 48px; line-height: 46px; font-size: 15px; }
   .foot { padding-bottom: 30px; }
   .me-ph { display: block; margin: 0 18px; text-align: center; border-top: 0; }
+}
+
+/* v6.3.2: Overview and CV tabs, the CV from LinkedIn (layout B of design/linkedin-cv-10), CV as PDF (print). */
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: -4px; }
+.tabs button { all: unset; cursor: pointer; padding: 10px 14px; font-weight: 700; font-size: 13.5px; color: var(--mut); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tabs button.on { color: var(--ink); border-color: var(--acc); }
+.tabs button:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; border-radius: 6px; }
+.cv { display: flex; flex-direction: column; gap: 10px; }
+.cv .sum { margin: 0; font-size: 14.5px; line-height: 1.6; color: #2d2c33; }
+.cv h3 { margin: 10px 0 4px; }
+.jobs { list-style: none; margin: 0; padding: 0 0 0 18px; border-left: 2px solid #ece9e3; display: flex; flex-direction: column; gap: 16px; }
+.jobs > li { position: relative; }
+.jobs > li::before { content: ""; position: absolute; left: -25px; top: 6px; width: 10px; height: 10px; border-radius: 50%; background: #fff; border: 2px solid var(--acc); }
+.jobs > li:first-child::before { background: var(--acc); }
+.jh { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.jh b { font-size: 15px; } .jh span { color: #45434b; font-weight: 700; }
+.jd { color: var(--mut); font-size: 12.5px; margin-top: 2px; }
+.jobs ul { margin: 6px 0 0; padding-left: 18px; font-size: 13.5px; color: #45434b; }
+.jobs ul li { margin: 3px 0; }
+.cv2 { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; margin-top: 6px; }
+.ed { margin: 6px 0; } .ed b { display: block; font-size: 14px; } .ed span { color: var(--mut); font-size: 12.5px; }
+.sk { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.sk span { background: #f1efea; border-radius: 7px; padding: 4px 9px; font-size: 12.5px; font-weight: 600; }
+.cvf { margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12px; color: var(--mut); }
+#print-cv { display: none; }
+@media (max-width: 760px) { .cv2 { grid-template-columns: 1fr; gap: 12px; } }
+@media print {
+  body.printing-cv > *:not(#print-cv) { display: none !important; }
+  body.printing-cv #print-cv { display: block; padding: 0 4mm; color: #111; }
+  body.printing-cv { background: #fff; }
+  #print-cv .pc-h { border-bottom: 2px solid #111; padding-bottom: 10px; margin-bottom: 14px; }
+  #print-cv h1 { margin: 0; font-size: 24px; }
+  #print-cv .pc-by { margin-top: 4px; font-size: 11px; color: #666; }
+  #print-cv .jobs > li { break-inside: avoid; }
+  @page { margin: 14mm; }
 }
