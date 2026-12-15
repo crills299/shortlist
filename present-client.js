@@ -97,12 +97,12 @@
     return `<div class="cv">
       ${cv.summary ? `<p class="sum">${esc(cv.summary)}</p>` : ""}
       ${jobs.length ? `<h3 class="tag">Experience</h3><ol class="jobs">${jobs.map(j => `<li><div class="jh"><b>${esc(j.title)}</b><span>${esc(j.company)}</span></div>
-        <div class="jd">${esc([yrs(j), j.location].filter(Boolean).join(" · "))}</div>${(j.points || []).length ? `<ul>${j.points.map(p => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}</li>`).join("")}</ol>` : ""}
+        <div class="jd">${esc([yrs(j), j.location].filter(Boolean).join(" · "))}</div>${j.text ? `<p class="jt">${esc(j.text)}</p>` : (j.points || []).length ? `<ul>${j.points.map(p => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}</li>`).join("")}</ol>` : ""}
       ${edu.length || langs.length || skills.length ? `<div class="cv2"><div>
-        ${edu.length ? `<h3 class="tag">Education</h3>${edu.map(e => `<div class="ed"><b>${esc(e.degree || e.school)}</b><span>${esc([e.degree ? e.school : "", yrs(e)].filter(Boolean).join(" · "))}</span></div>`).join("")}` : ""}
+        ${edu.length ? `<h3 class="tag">Education</h3>${edu.map(e => `<div class="ed"><b>${esc(e.degree || e.school)}</b><span>${esc([e.degree ? e.school : "", yrs(e)].filter(Boolean).join(" · "))}</span>${e.text ? `<small class="edt">${esc(e.text)}</small>` : ""}</div>`).join("")}` : ""}
         ${langs.length ? `<h3 class="tag">Languages</h3>${langs.map(l => `<div class="ed"><b>${esc(l.name)}</b><span>${esc(l.level || "")}</span></div>`).join("")}` : ""}</div>
         <div>${skills.length ? `<h3 class="tag">Skills</h3><div class="sk">${skills.map(x => `<span>${esc(x)}</span>`).join("")}</div>` : ""}</div></div>` : ""}
-      <div class="cvf">From their LinkedIn profile, tidied by The Ripple Effect · <button type="button" class="link" data-pdf>Download as PDF</button></div>
+      <div class="cvf">${cv.source === "linkedin" ? "From their LinkedIn profile" : "From their LinkedIn profile, tidied by The Ripple Effect"} · <button type="button" class="link" data-pdf>Download as PDF</button></div>
     </div>`;
   }
   // CV as PDF: the browser's print, with only this person's CV on the page (Save as PDF in the print window).
@@ -133,12 +133,15 @@
   }
 
   function candidateHtml(it, k) {
-    const a = mine(it), facts = [["Lives in", it.town], ["Works", it.work_mode], ["Salary", it.salary], ["Notice", it.notice]].filter(([, v]) => v);
+    // v6.4.5 (Chris: "only consider relevant experience ... never write years of experience in the candidate sub headline"):
+    // the years are the relevant ones, filled in by hand, and shown here, not under the name.
+    const rel = String(it.years || "").trim(), relText = rel ? (/^\d+$/.test(rel) ? `${rel} ${rel === "1" ? "year" : "years"}` : /year|år/i.test(rel) ? rel : `${rel} years`) : "";
+    const a = mine(it), facts = [["Relevant experience", relText], ["Lives in", it.town], ["Works", it.work_mode], ["Salary", it.salary], ["Notice", it.notice]].filter(([, v]) => v);
     // v6.4.4 (Chris: "'-' in comments should be made to bullet list"): the message to the client too (msg below).
     // v6.4.1 (Chris: one field for our comments): the comments, one point per line; a line written earlier as "your line"
     // (the quote) is the last point.
     const lines = [String(it.strengths || ""), String(it.personal_line || "")].join("\n").split("\n").map(s => s.trim()).filter(Boolean);
-    const sub = [it.headline && it.employer ? `${it.headline} at ${it.employer}` : it.headline || it.employer, it.seniority, it.years ? `${it.years} years` : ""].filter(Boolean).join(" · ");
+    const sub = [it.headline && it.employer ? `${it.headline} at ${it.employer}` : it.headline || it.employer, it.seniority].filter(Boolean).join(" · ");
     return `<div class="cand" data-k="${k}">
       <div class="hd"><span class="av" style="background:${colorOf(it.name)}">${esc(initials(it.name))}</span>
         <div class="hd-t"><h2>${esc(it.name)}</h2><div class="t">${esc(sub)}</div>
@@ -146,7 +149,7 @@
         <div class="nav"><button type="button" class="arw" data-go="-1" aria-label="Previous candidate"${k === 0 ? " disabled" : ""}>‹</button><span>${k + 1} of ${deck.items.length}</span><button type="button" class="arw" data-go="1" aria-label="Next candidate"${k === deck.items.length - 1 ? " disabled" : ""}>›</button></div></div>
       ${it.cv ? `<div class="tabs" role="tablist"><button type="button" role="tab" data-tab="overview" aria-selected="${tab !== "cv"}" class="${tab !== "cv" ? "on" : ""}">Overview</button><button type="button" role="tab" data-tab="cv" aria-selected="${tab === "cv"}" class="${tab === "cv" ? "on" : ""}">CV</button></div>` : ""}
       ${it.cv && tab === "cv" ? cvHtml(it) : `<div class="cols">
-        ${lines.length || deck.intro ? `<div class="why"><h3 class="tag">Comment</h3>${commentsHtml(lines)}${deck.intro ? `<div class="msg">${commentsHtml(String(deck.intro).split("\n").map(s => s.trim()).filter(Boolean))}</div>` : ""}</div>` : "<div></div>"}
+        ${lines.length ? `<div class="why"><h3 class="tag">Comment</h3>${commentsHtml(lines)}</div>` : "<div></div>"}
         ${facts.length ? `<div><h3 class="tag">The practical</h3><dl class="kv">${facts.map(([k2, v]) => `<dt>${esc(k2)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></div>` : ""}
       </div>
 `}
@@ -166,22 +169,23 @@
   function answerHtml(it, a) {
     const sent = a && a.decision;
     if (sent && !editing[it.id]) {
-      return `<div class="act done" aria-live="polite">
+      return `<div class="act done" aria-live="polite"><div class="act-in">
         <div class="sent-card"><span class="sent-ic ${a.decision === "yes" ? "y" : "n"}" aria-hidden="true">${a.decision === "yes" ? "✓" : "✕"}</span>
-          <div class="sent-t"><b>${a.decision === "yes" ? "You'd like to meet " + esc(first(it.name) || "them") : "Not this time"}</b>
-            ${a.comment ? `<span>“${esc(a.comment)}”</span>` : ""}<small>Sent to ${esc(recruiter())}${me ? ` as ${esc(me)}` : ""}</small></div>
-          <button type="button" class="ghost" data-x="change">Change</button></div>
-      </div>`;
+          <b>${a.decision === "yes" ? "You'd like to meet " + esc(first(it.name) || "them") : "Not this time"}</b>
+          ${a.comment ? `<span>“${esc(a.comment)}”</span>` : ""}<small>Sent to ${esc(recruiter())}${me ? ` as ${esc(me)}` : ""}</small>
+          <button type="button" class="ghost" data-x="change">Change answer</button></div>
+      </div></div>`;
     }
     const d = draftOf(it);
-    return `<div class="act">
-      <div class="act-h"><b>${sent ? "Change your answer" : "Your answer"}</b><small>Pick one, add a line if you like, then send it to ${esc(recruiter())}.</small></div>
-      <div class="dec" role="group" aria-label="Your answer about ${esc(it.name)}">${["yes", "no"].map(x => `<button type="button" class="${x[0]}${d.decision === x ? " on" : ""}" data-dec="${x}" aria-pressed="${d.decision === x}">${WORD[x]}</button>`).join("")}</div>
-      <div class="line"><textarea rows="2" data-line placeholder="Why? A line for ${esc(recruiter())} (optional)">${esc(d.comment)}</textarea></div>
-      <div class="send-row"><small class="saved" aria-live="polite"></small>
-        ${sent ? `<button type="button" class="ghost" data-x="cancel">Cancel</button>` : ""}
-        <button type="button" class="send" data-x="send"${d.decision ? "" : " disabled"} title="${d.decision ? "Send (Ctrl+Enter)" : "Pick Yes, meet or No first"}">Send to ${esc(recruiter())}<span aria-hidden="true">→</span></button></div>
-    </div>`;
+    // v6.4.5 (Chris: "Send ... not include the name"; "a very symmetric and nice way for these buttons"): one centred
+    // column: the heading, two equal answers, the line, Send the same width (Cancel and Send in halves when changing).
+    return `<div class="act"><div class="act-in">
+      <div class="act-h"><b>${sent ? "Change your answer" : "Your answer"}</b><small>Pick one, add a line if you like, then press Send.</small></div>
+      <div class="dec" role="group" aria-label="Your answer about ${esc(it.name)}">${["yes", "no"].map(x => `<button type="button" class="${x[0]}${d.decision === x ? " on" : ""}" data-dec="${x}" aria-pressed="${d.decision === x}"><i aria-hidden="true">${x === "yes" ? "✓" : "✕"}</i>${WORD[x]}</button>`).join("")}</div>
+      <textarea rows="2" data-line placeholder="Why? A line for ${esc(recruiter())} (optional)">${esc(d.comment)}</textarea>
+      <div class="send-row${sent ? " two" : ""}">${sent ? `<button type="button" class="ghost" data-x="cancel">Cancel</button>` : ""}<button type="button" class="send" data-x="send"${d.decision ? "" : " disabled"} title="${d.decision ? "Send (Ctrl+Enter)" : "Pick Yes, meet or No first"}">Send</button></div>
+      <small class="saved" aria-live="polite"></small>
+    </div></div>`;
   }
   function draw() {
     const it = deck.items[at];
