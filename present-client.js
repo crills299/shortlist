@@ -1,6 +1,6 @@
 // The client's page for Sonar's Present (v6.3.1). Version B of design/shortlist-8 (Chris: "lets go with B"): on a computer
 // the shortlist on the left and one candidate large; on a phone one candidate at a time with a progress bar and swipe.
-// Each answer (Yes, meet / Maybe / No) is saved at once, the line back as they type; both land in Sonar as a note on the
+// Each answer (Yes, meet / No; v6.4.1, Chris: "delete maybe as a choice ... only Yes, meet or No") is saved at once, the line back as they type; both land in Sonar as a note on the
 // candidate and a line in the recruiter's bell (MIGRATION-present.sql present_answer).
 (function () {
   // The database's public address and its publishable key (meant to be public; the database's rules decide what it can do:
@@ -104,7 +104,9 @@
 
   function candidateHtml(it, k) {
     const a = mine(it), facts = [["Lives in", it.town], ["Works", it.work_mode], ["Salary", it.salary], ["Notice", it.notice]].filter(([, v]) => v);
-    const strengths = String(it.strengths || "").split("\n").map(s => s.replace(/^[-•*]\s*/, "").trim()).filter(Boolean);
+    // v6.4.1 (Chris: one field for our comments): the comments, one point per line; a line written earlier as "your line"
+    // (the quote) is the last point.
+    const strengths = [String(it.strengths || ""), String(it.personal_line || "")].join("\n").split("\n").map(s => s.replace(/^[-•*]\s*/, "").trim()).filter(Boolean);
     const sub = [it.headline && it.employer ? `${it.headline} at ${it.employer}` : it.headline || it.employer, it.seniority, it.years ? `${it.years} years` : ""].filter(Boolean).join(" · ");
     return `<div class="cand" data-k="${k}">
       <div class="hd"><span class="av" style="background:${colorOf(it.name)}">${esc(initials(it.name))}</span>
@@ -116,9 +118,9 @@
         ${strengths.length ? `<div><h3 class="tag">Why we picked ${esc(first(it.name) || "them")}</h3><ul>${strengths.map(s => `<li>${esc(s)}</li>`).join("")}</ul></div>` : "<div></div>"}
         ${facts.length ? `<div><h3 class="tag">The practical</h3><dl class="kv">${facts.map(([k2, v]) => `<dt>${esc(k2)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></div>` : ""}
       </div>
-      ${it.personal_line ? `<blockquote class="quote">“${esc(it.personal_line)}”<span> · ${esc(first(deck.recruiter) || "The recruiter")}</span></blockquote>` : ""}`}
+`}
       <div class="act">
-        <div class="dec" role="group" aria-label="Your answer about ${esc(it.name)}">${["yes", "maybe", "no"].map(d => `<button type="button" class="${d[0]}${a && a.decision === d ? " on" : ""}" data-dec="${d}" aria-pressed="${!!(a && a.decision === d)}">${WORD[d]}</button>`).join("")}</div>
+        <div class="dec" role="group" aria-label="Your answer about ${esc(it.name)}">${["yes", "no"].map(d => `<button type="button" class="${d[0]}${a && a.decision === d ? " on" : ""}" data-dec="${d}" aria-pressed="${!!(a && a.decision === d)}">${WORD[d]}</button>`).join("")}</div>
         <div class="line"><textarea rows="2" data-line placeholder="Why? A line for ${esc(first(deck.recruiter) || "the recruiter")} (optional)">${esc(a ? a.comment : "")}</textarea><small class="saved" aria-live="polite"></small></div>
       </div>
       ${others(it).length ? `<div class="others">${others(it).map(o => `<span><b>${esc(o.reviewer)}</b> ${o.decision ? esc(WORD[o.decision]) : ""}${o.comment ? ` · “${esc(o.comment)}”` : ""}</span>`).join("")}</div>` : ""}
