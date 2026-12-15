@@ -13,6 +13,26 @@
     if (local && localStorage.getItem("presentApi")) API = localStorage.getItem("presentApi");
   } catch { /* storage off */ }
 
+  // v6.4.2: dark mode in Sonar's colours. The client's own choice (kept on this device) first, then the look the link was
+  // sent with (?look=dark), else light.
+  const LOOK_KEY = "presentLook";
+  const MOON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.2 10.3A5.6 5.6 0 0 1 5.7 2.8a5.6 5.6 0 1 0 7.5 7.5z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+  const SUN = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
+  const isDarkLook = () => document.documentElement.classList.contains("dark");
+  (function initLook() {
+    let v = "";
+    try { v = localStorage.getItem(LOOK_KEY) || ""; } catch { /* none */ }
+    if (!v) { try { v = new URLSearchParams(location.search).get("look") || ""; } catch { /* none */ } }
+    document.documentElement.classList.toggle("dark", v === "dark");
+  })();
+  function toggleLook() {
+    const dark = !isDarkLook();
+    document.documentElement.classList.toggle("dark", dark);
+    try { localStorage.setItem(LOOK_KEY, dark ? "dark" : "light"); } catch { /* this visit only */ }
+    const b = document.querySelector('[data-x="mode"]');
+    if (b) { b.innerHTML = dark ? SUN : MOON; b.title = dark ? "Light mode" : "Dark mode"; b.setAttribute("aria-label", b.title); }
+  }
+  const modeBtn = () => `<button type="button" class="mode" data-x="mode" title="${isDarkLook() ? "Light mode" : "Dark mode"}" aria-label="${isDarkLook() ? "Light mode" : "Dark mode"}">${isDarkLook() ? SUN : MOON}</button>`;
   const app = document.getElementById("app");
   const token = (location.hash || "").replace(/^#/, "").trim();
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -64,7 +84,7 @@
       <span class="logo">${logo}</span>
       <div class="top-t"><h1>${esc(deck.role || deck.title || "Shortlist")}</h1>
         <div class="sub">${esc([deck.client, deck.town, `${deck.items.length} candidate${deck.items.length === 1 ? "" : "s"}`].filter(Boolean).join(" · "))}</div></div>
-      <div class="by"><b>${esc(deck.recruiter || "")}</b>The Ripple Effect</div>
+      <div class="by"><b>${esc(deck.recruiter || "")}</b>The Ripple Effect</div>${modeBtn()}
     </header>`;
   }
   const pill = d => d ? `<span class="st ${d === "yes" ? "y" : d === "maybe" ? "m" : "n"}">${d === "yes" ? "Yes" : d === "maybe" ? "Maybe" : "No"}</span>` : `<span class="st o">Open</span>`;
@@ -102,11 +122,21 @@
     setTimeout(done, 1500);
   }
 
+  // v6.4.2 (Chris: "no automatic dots should be made unless its written with '-' then make it dotted"): a line starting
+  // with "-" (or "•") is a point in a dotted list; any other line is plain text.
+  function commentsHtml(lines) {
+    let out = "", pts = [];
+    const flush = () => { if (pts.length) { out += `<ul>${pts.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`; pts = []; } };
+    lines.forEach(l => { const m = l.match(/^[-–•]\s*(.*)$/); if (m) { if (m[1]) pts.push(m[1]); } else { flush(); out += `<p>${esc(l)}</p>`; } });
+    flush();
+    return out;
+  }
+
   function candidateHtml(it, k) {
     const a = mine(it), facts = [["Lives in", it.town], ["Works", it.work_mode], ["Salary", it.salary], ["Notice", it.notice]].filter(([, v]) => v);
     // v6.4.1 (Chris: one field for our comments): the comments, one point per line; a line written earlier as "your line"
     // (the quote) is the last point.
-    const strengths = [String(it.strengths || ""), String(it.personal_line || "")].join("\n").split("\n").map(s => s.replace(/^[-•*]\s*/, "").trim()).filter(Boolean);
+    const lines = [String(it.strengths || ""), String(it.personal_line || "")].join("\n").split("\n").map(s => s.trim()).filter(Boolean);
     const sub = [it.headline && it.employer ? `${it.headline} at ${it.employer}` : it.headline || it.employer, it.seniority, it.years ? `${it.years} years` : ""].filter(Boolean).join(" · ");
     return `<div class="cand" data-k="${k}">
       <div class="hd"><span class="av" style="background:${colorOf(it.name)}">${esc(initials(it.name))}</span>
@@ -115,7 +145,7 @@
         <div class="nav"><button type="button" class="arw" data-go="-1" aria-label="Previous candidate"${k === 0 ? " disabled" : ""}>‹</button><span>${k + 1} of ${deck.items.length}</span><button type="button" class="arw" data-go="1" aria-label="Next candidate"${k === deck.items.length - 1 ? " disabled" : ""}>›</button></div></div>
       ${it.cv ? `<div class="tabs" role="tablist"><button type="button" role="tab" data-tab="overview" aria-selected="${tab !== "cv"}" class="${tab !== "cv" ? "on" : ""}">Overview</button><button type="button" role="tab" data-tab="cv" aria-selected="${tab === "cv"}" class="${tab === "cv" ? "on" : ""}">CV</button></div>` : ""}
       ${it.cv && tab === "cv" ? cvHtml(it) : `<div class="cols">
-        ${strengths.length ? `<div><h3 class="tag">Why we picked ${esc(first(it.name) || "them")}</h3><ul>${strengths.map(s => `<li>${esc(s)}</li>`).join("")}</ul></div>` : "<div></div>"}
+        ${lines.length || deck.intro ? `<div class="why"><h3 class="tag">Why we picked ${esc(first(it.name) || "them")}</h3>${commentsHtml(lines)}${deck.intro ? `<p class="msg">${esc(deck.intro)}</p>` : ""}</div>` : "<div></div>"}
         ${facts.length ? `<div><h3 class="tag">The practical</h3><dl class="kv">${facts.map(([k2, v]) => `<dt>${esc(k2)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></div>` : ""}
       </div>
 `}
@@ -131,7 +161,6 @@
     const it = deck.items[at];
     const answered = deck.items.filter(x => mine(x) && mine(x).decision).length;
     app.innerHTML = `${header()}
-      ${deck.intro ? `<div class="intro">${esc(deck.intro)}</div>` : ""}
       <div class="progress" aria-hidden="true">${deck.items.map((x, k) => `<i class="${mine(x) && mine(x).decision ? "d" : ""}${k === at ? " cur" : ""}"></i>`).join("")}</div>
       <div class="wrap">
         <nav class="list" aria-label="Candidates"><div class="tag lh">Shortlist</div>${deck.items.map((x, k) => `<button type="button" class="li${k === at ? " on" : ""}" data-at="${k}">
@@ -151,6 +180,7 @@
     app.querySelectorAll("[data-at]").forEach(b => b.addEventListener("click", () => { go(Number(b.dataset.at)); }));
     app.querySelectorAll("[data-go]").forEach(b => b.addEventListener("click", () => go(at + Number(b.dataset.go))));
     app.querySelectorAll('[data-x="name"]').forEach(b => b.addEventListener("click", () => askName(true)));
+    app.querySelectorAll('[data-x="mode"]').forEach(b => b.addEventListener("click", toggleLook));
     app.querySelectorAll("[data-dec]").forEach(b => b.addEventListener("click", () => decide(b.dataset.dec)));
     app.querySelectorAll("[data-tab]").forEach(b => b.addEventListener("click", () => { tab = b.dataset.tab; draw(); }));
     app.querySelectorAll("[data-pdf]").forEach(b => b.addEventListener("click", printCv));
