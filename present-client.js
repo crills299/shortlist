@@ -134,6 +134,7 @@
 
   function candidateHtml(it, k) {
     const a = mine(it), facts = [["Lives in", it.town], ["Works", it.work_mode], ["Salary", it.salary], ["Notice", it.notice]].filter(([, v]) => v);
+    // v6.4.4 (Chris: "'-' in comments should be made to bullet list"): the message to the client too (msg below).
     // v6.4.1 (Chris: one field for our comments): the comments, one point per line; a line written earlier as "your line"
     // (the quote) is the last point.
     const lines = [String(it.strengths || ""), String(it.personal_line || "")].join("\n").split("\n").map(s => s.trim()).filter(Boolean);
@@ -145,18 +146,43 @@
         <div class="nav"><button type="button" class="arw" data-go="-1" aria-label="Previous candidate"${k === 0 ? " disabled" : ""}>‹</button><span>${k + 1} of ${deck.items.length}</span><button type="button" class="arw" data-go="1" aria-label="Next candidate"${k === deck.items.length - 1 ? " disabled" : ""}>›</button></div></div>
       ${it.cv ? `<div class="tabs" role="tablist"><button type="button" role="tab" data-tab="overview" aria-selected="${tab !== "cv"}" class="${tab !== "cv" ? "on" : ""}">Overview</button><button type="button" role="tab" data-tab="cv" aria-selected="${tab === "cv"}" class="${tab === "cv" ? "on" : ""}">CV</button></div>` : ""}
       ${it.cv && tab === "cv" ? cvHtml(it) : `<div class="cols">
-        ${lines.length || deck.intro ? `<div class="why"><h3 class="tag">Why we picked ${esc(first(it.name) || "them")}</h3>${commentsHtml(lines)}${deck.intro ? `<p class="msg">${esc(deck.intro)}</p>` : ""}</div>` : "<div></div>"}
+        ${lines.length || deck.intro ? `<div class="why"><h3 class="tag">Comment</h3>${commentsHtml(lines)}${deck.intro ? `<div class="msg">${commentsHtml(String(deck.intro).split("\n").map(s => s.trim()).filter(Boolean))}</div>` : ""}</div>` : "<div></div>"}
         ${facts.length ? `<div><h3 class="tag">The practical</h3><dl class="kv">${facts.map(([k2, v]) => `<dt>${esc(k2)}</dt><dd>${esc(v)}</dd>`).join("")}</dl></div>` : ""}
       </div>
 `}
-      <div class="act">
-        <div class="dec" role="group" aria-label="Your answer about ${esc(it.name)}">${["yes", "no"].map(d => `<button type="button" class="${d[0]}${a && a.decision === d ? " on" : ""}" data-dec="${d}" aria-pressed="${!!(a && a.decision === d)}">${WORD[d]}</button>`).join("")}</div>
-        <div class="line"><textarea rows="2" data-line placeholder="Why? A line for ${esc(first(deck.recruiter) || "the recruiter")} (optional)">${esc(a ? a.comment : "")}</textarea><small class="saved" aria-live="polite"></small></div>
-      </div>
+      ${answerHtml(it, a)}
       ${others(it).length ? `<div class="others">${others(it).map(o => `<span><b>${esc(o.reviewer)}</b> ${o.decision ? esc(WORD[o.decision]) : ""}${o.comment ? ` · “${esc(o.comment)}”` : ""}</span>`).join("")}</div>` : ""}
     </div>`;
   }
 
+  // v6.4.4 (Chris: "a way to lock in the answer and comment from the receiver, not it auto saves ... a button to save their
+  // choices"): choosing and typing make a draft on this page; Send gives it to the recruiter (present_answer). A sent answer
+  // shows as a card with Change; changing it makes a new draft to send. Unsent drafts are marked in the list, and the page
+  // asks before it's closed with one.
+  const drafts = {}, editing = {};
+  const recruiter = () => first(deck.recruiter) || "the recruiter";
+  const draftOf = it => drafts[it.id] || (drafts[it.id] = { decision: "", comment: "" });
+  const hasDraft = it => { const d = drafts[it.id]; return !!(d && (d.decision || d.comment.trim()) && (!mine(it) || !mine(it).decision || editing[it.id])); };
+  function answerHtml(it, a) {
+    const sent = a && a.decision;
+    if (sent && !editing[it.id]) {
+      return `<div class="act done" aria-live="polite">
+        <div class="sent-card"><span class="sent-ic ${a.decision === "yes" ? "y" : "n"}" aria-hidden="true">${a.decision === "yes" ? "✓" : "✕"}</span>
+          <div class="sent-t"><b>${a.decision === "yes" ? "You'd like to meet " + esc(first(it.name) || "them") : "Not this time"}</b>
+            ${a.comment ? `<span>“${esc(a.comment)}”</span>` : ""}<small>Sent to ${esc(recruiter())}${me ? ` as ${esc(me)}` : ""}</small></div>
+          <button type="button" class="ghost" data-x="change">Change</button></div>
+      </div>`;
+    }
+    const d = draftOf(it);
+    return `<div class="act">
+      <div class="act-h"><b>${sent ? "Change your answer" : "Your answer"}</b><small>Pick one, add a line if you like, then send it to ${esc(recruiter())}.</small></div>
+      <div class="dec" role="group" aria-label="Your answer about ${esc(it.name)}">${["yes", "no"].map(x => `<button type="button" class="${x[0]}${d.decision === x ? " on" : ""}" data-dec="${x}" aria-pressed="${d.decision === x}">${WORD[x]}</button>`).join("")}</div>
+      <div class="line"><textarea rows="2" data-line placeholder="Why? A line for ${esc(recruiter())} (optional)">${esc(d.comment)}</textarea></div>
+      <div class="send-row"><small class="saved" aria-live="polite"></small>
+        ${sent ? `<button type="button" class="ghost" data-x="cancel">Cancel</button>` : ""}
+        <button type="button" class="send" data-x="send"${d.decision ? "" : " disabled"} title="${d.decision ? "Send (Ctrl+Enter)" : "Pick Yes, meet or No first"}">Send to ${esc(recruiter())}<span aria-hidden="true">→</span></button></div>
+    </div>`;
+  }
   function draw() {
     const it = deck.items[at];
     const answered = deck.items.filter(x => mine(x) && mine(x).decision).length;
@@ -164,18 +190,17 @@
       <div class="progress" aria-hidden="true">${deck.items.map((x, k) => `<i class="${mine(x) && mine(x).decision ? "d" : ""}${k === at ? " cur" : ""}"></i>`).join("")}</div>
       <div class="wrap">
         <nav class="list" aria-label="Candidates"><div class="tag lh">Shortlist</div>${deck.items.map((x, k) => `<button type="button" class="li${k === at ? " on" : ""}" data-at="${k}">
-          <span class="av sm" style="background:${colorOf(x.name)}">${esc(initials(x.name))}</span><span class="li-t"><b>${esc(x.name)}</b><small>${esc(x.headline || "")}</small></span>${pill(mine(x) && mine(x).decision)}</button>`).join("")}
+          <span class="av sm" style="background:${colorOf(x.name)}">${esc(initials(x.name))}</span><span class="li-t"><b>${esc(x.name)}</b><small>${esc(x.headline || "")}</small></span>${hasDraft(x) ? `<span class="st dr">Draft</span>` : pill(mine(x) && mine(x).decision)}</button>`).join("")}
           <div class="me">${me ? `Answering as <b>${esc(me)}</b> · <button type="button" class="link" data-x="name">change</button>` : `<button type="button" class="link" data-x="name">Add your name</button>`}</div>
         </nav>
         <main class="main">${candidateHtml(it, at)}</main>
       </div>
       <div class="me me-ph">${me ? `Answering as <b>${esc(me)}</b> · <button type="button" class="link" data-x="name">change</button>` : `<button type="button" class="link" data-x="name">Add your name</button>`}</div>
-      <footer class="foot">${answered} of ${deck.items.length} answered · Your answers are saved as you go and sent to ${esc(first(deck.recruiter) || "the recruiter")} at once.<br>
+      <footer class="foot">${answered} of ${deck.items.length} answered · Pick an answer and press Send: ${esc(recruiter())} gets it at once, and you can change it later.<br>
         Shared privately by The Ripple Effect. This link works until ${esc(fmtDay(deck.expires_at))}.</footer>`;
     wire();
   }
 
-  let lineTimer = 0;
   function wire() {
     app.querySelectorAll("[data-at]").forEach(b => b.addEventListener("click", () => { go(Number(b.dataset.at)); }));
     app.querySelectorAll("[data-go]").forEach(b => b.addEventListener("click", () => go(at + Number(b.dataset.go))));
@@ -184,57 +209,71 @@
     app.querySelectorAll("[data-dec]").forEach(b => b.addEventListener("click", () => decide(b.dataset.dec)));
     app.querySelectorAll("[data-tab]").forEach(b => b.addEventListener("click", () => { tab = b.dataset.tab; draw(); }));
     app.querySelectorAll("[data-pdf]").forEach(b => b.addEventListener("click", printCv));
+    app.querySelectorAll('[data-x="send"]').forEach(b => b.addEventListener("click", sendAnswer));
+    app.querySelectorAll('[data-x="change"]').forEach(b => b.addEventListener("click", () => {
+      const it = deck.items[at], a = mine(it);
+      editing[it.id] = true; drafts[it.id] = { decision: a ? a.decision || "" : "", comment: a ? a.comment || "" : "" }; draw();
+      const ta = app.querySelector("[data-line]"); if (ta) ta.focus();
+    }));
+    app.querySelectorAll('[data-x="cancel"]').forEach(b => b.addEventListener("click", () => { const it = deck.items[at]; editing[it.id] = false; delete drafts[it.id]; draw(); }));
     const ta = app.querySelector("[data-line]");
     if (ta) {
-      ta.addEventListener("input", () => { clearTimeout(lineTimer); lineTimer = setTimeout(() => saveLine(ta.value), 900); });
-      ta.addEventListener("blur", () => { clearTimeout(lineTimer); saveLine(ta.value); });
+      ta.addEventListener("input", () => { draftOf(deck.items[at]).comment = ta.value; markList(); });
+      ta.addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); sendAnswer(); } });
     }
+  }
+  // The list's pill for the person on screen (Draft / Yes / No / Open), without redrawing what's being typed.
+  function markList() {
+    const it = deck.items[at], li = app.querySelector(`.li[data-at="${at}"] .st`);
+    if (li) li.outerHTML = hasDraft(it) ? `<span class="st dr">Draft</span>` : pill(mine(it) && mine(it).decision);
   }
   function go(k) {
     if (k < 0 || k >= deck.items.length || k === at) return;
-    const ta = app.querySelector("[data-line]");
-    if (ta) { clearTimeout(lineTimer); saveLine(ta.value); }
     at = k; draw();
     if (isPhone()) window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  async function send(it, decision, comment) {
+  async function post(it, decision, comment) {
     const saved = app.querySelector(".saved");
-    if (saved) saved.textContent = "Saving…";
+    if (saved) saved.textContent = "Sending…";
     try {
       const r = await rpc("present_answer", { p_token: token, p_item: it.id, p_reviewer: me || "", p_decision: decision || "", p_comment: comment || "" });
       if (!r || r.result !== "ok") { if (r && r.result === "gone") return gone("gone"); throw new Error(r && r.result); }
       const who = r.reviewer || me;
       it.answers = (it.answers || []).filter(a => String(a.reviewer).toLowerCase() !== String(who).toLowerCase()).concat([{ reviewer: who, decision: r.decision, comment: r.comment }]);
       if (!me) { me = who; }
-      const s2 = app.querySelector(".saved");
-      if (s2) s2.textContent = "Saved";
       return true;
     } catch {
       const s2 = app.querySelector(".saved");
-      if (s2) s2.textContent = "Couldn't save. Check your connection and try again.";
+      if (s2) s2.textContent = "Couldn't send. Check your connection and try again.";
       return false;
     }
   }
-  async function decide(d) {
-    if (!me && !(await askName())) return;
-    const it = deck.items[at], a = mine(it), next = a && a.decision === d ? "" : d;
-    const ta = app.querySelector("[data-line]");
-    const ok = await send(it, next, ta ? ta.value : (a ? a.comment : ""));
-    if (!ok) return;
+  function decide(d) {
+    const it = deck.items[at], dr = draftOf(it), ta = app.querySelector("[data-line]");
+    if (ta) dr.comment = ta.value;
+    dr.decision = dr.decision === d ? "" : d;
     draw();
-    // On to the next one they haven't answered (after a moment, so they see it took).
-    if (next) {
-      const k = deck.items.findIndex((x, i) => i > at && !(mine(x) && mine(x).decision));
-      if (k > 0) setTimeout(() => { if (at !== k && !app.querySelector("[data-line]:focus")) go(k); }, 700);
-    }
   }
-  async function saveLine(text) {
-    const it = deck.items[at], a = mine(it);
-    if ((a ? a.comment : "") === text.trim()) return;
+  let sending = false;
+  async function sendAnswer() {
+    const it = deck.items[at], d = draftOf(it), ta = app.querySelector("[data-line]");
+    if (ta) d.comment = ta.value;
+    if (!d.decision || sending) return;
     if (!me && !(await askName())) return;
-    await send(it, a ? a.decision : "", text);
+    sending = true;
+    const btn = app.querySelector('[data-x="send"]'); if (btn) btn.disabled = true;
+    const ok = await post(it, d.decision, d.comment);
+    sending = false;
+    if (!ok) { const b2 = app.querySelector('[data-x="send"]'); if (b2) b2.disabled = false; return; }
+    delete drafts[it.id]; editing[it.id] = false;
+    draw();
+    const card = app.querySelector(".sent-card"); if (card) card.classList.add("pop");
+    // On to the next one they haven't answered, after a moment so they see it went.
+    const k = deck.items.findIndex((x, i) => i !== at && !(mine(x) && mine(x).decision));
+    if (k >= 0) setTimeout(() => { if (!app.querySelector("[data-line]:focus") && !hasDraft(deck.items[at])) go(k); }, 1100);
   }
+  window.addEventListener("beforeunload", e => { if (deck && deck.items.some(hasDraft)) { e.preventDefault(); e.returnValue = ""; } });
 
   // Their name, once (kept on this device), so the recruiter knows who answered when several people at the client look.
   function askName(change) {

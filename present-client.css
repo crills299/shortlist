@@ -185,7 +185,47 @@ html.dark .ask { background: rgba(0,0,0,.55); }
 /* the comments under Why we picked: plain lines, dotted points only for lines written with - */
 .why p { margin: 0 0 8px; font-size: 14.5px; line-height: 1.55; }
 .why ul + p, .why p + ul { margin-top: 8px; }
-.why .msg { white-space: pre-wrap; color: var(--ink2); }
+.why .msg { color: var(--ink2); margin-top: 10px; }
+.why ul { margin: 0 0 8px; padding-left: 18px; font-size: 14.5px; line-height: 1.55; }
+.why li { margin: 4px 0; }
 @media (max-width: 760px) { .mode { margin-left: auto; } }
 @media print { html.dark { --ink: #1d1d24; --ink2: #45434b; --mut: #6c6a73; --line: #e7e4de; --chip: #f1efea; --card: #fff; --paper: #fff; } html.dark body { background: #fff; } }
 
+
+/* v6.4.4: answer, then Send (no saving as you go); a sent answer is a card with Change. */
+.act { grid-template-columns: 420px 1fr; gap: 12px 16px; }
+.act-h { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.act-h b { font-size: 14px; }
+.act-h small { color: var(--mut); font-size: 12.5px; }
+.send-row { grid-column: 1 / -1; display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.send-row .saved { margin-right: auto; }
+.send, .ghost { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 18px;
+  border-radius: 11px; font-weight: 700; font-size: 14px; transition: background .15s, transform .1s, opacity .15s; }
+.send { background: var(--ink); color: var(--paper); }
+.send span { transition: transform .15s; }
+.send:hover:not(:disabled) span { transform: translateX(3px); }
+.send:active:not(:disabled) { transform: translateY(1px); }
+.send:disabled { opacity: .35; cursor: default; }
+html.dark .send { background: var(--acc); color: #1a0a12; }
+.ghost { border: 1px solid var(--line); color: var(--ink2); background: var(--card); height: 38px; padding: 0 14px; font-size: 13px; }
+.ghost:hover { border-color: var(--line-h); color: var(--ink); }
+.send:focus-visible, .ghost:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.act.done { display: block; }
+.sent-card { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--line); background: var(--field); }
+.sent-card.pop { animation: sentpop .45s ease-out; }
+@keyframes sentpop { 0% { transform: scale(.98); box-shadow: 0 0 0 0 rgb(31 138 91 / .35); } 60% { transform: scale(1.01); } 100% { transform: none; box-shadow: 0 0 0 10px rgb(31 138 91 / 0); } }
+.sent-ic { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 16px; color: #fff; }
+.sent-ic.y { background: var(--yes); } .sent-ic.n { background: var(--no); }
+.sent-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.sent-t b { font-size: 15px; }
+.sent-t span { color: var(--ink2); font-size: 13.5px; }
+.sent-t small { color: var(--mut); font-size: 12px; }
+.st.dr { background: var(--chip); color: var(--ink2); border: 1px dashed var(--line-h); }
+@media (max-width: 760px) {
+  .act { grid-template-columns: 1fr; }
+  .send-row { flex-wrap: wrap; }
+  .send { flex: 1 1 100%; justify-content: center; height: 48px; font-size: 15px; }
+  .sent-card { flex-wrap: wrap; }
+  .sent-card .ghost { width: 100%; justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) { .sent-card.pop { animation: none; } .send span { transition: none; } }
